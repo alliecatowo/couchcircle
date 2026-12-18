@@ -1,5 +1,7 @@
 # CouchCircle
 
+[![CI](https://github.com/alliecatowo/couchcircle/actions/workflows/ci.yml/badge.svg)](https://github.com/alliecatowo/couchcircle/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 > **watch together, actually together.**
 >
 > 🛋️ **live at [couchcircle.vercel.app](https://couchcircle.vercel.app)** — roll up a couch, send the code to your crew.
@@ -355,3 +357,7 @@ it does not provide substance advice, dosing information, procurement guidance, 
 - **Radix UI** primitives wrapped in `components/ui/`
 - **lucide-react** icons
 - **nanoid** for IDs
+
+## License
+
+[MIT](LICENSE)
