@@ -24,7 +24,7 @@
     "@radix-ui/react-tooltip": "^1.4.4",
     "baseline-browser-mapping": "^2.11.43",
     "clsx": "^2.1.1",
-    "framer-motion": "^14.14.0",
+    "framer-motion": "^15.0.3",
     "hls.js": "^1.7.5",
     "lucide-react": "^1.89.0",
     "nanoid": "^6.0.2",
