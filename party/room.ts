@@ -61,7 +61,7 @@ interface Snapshot {
 }
 
 /** Snapshots older than this are ignored on restore. */
-const SNAPSHOT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+export const SNAPSHOT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 /** Persist at most this often (§7: throttled ~2s). */
 const PERSIST_THROTTLE_MS = 2_000;
 /** Storage key for the snapshot. */

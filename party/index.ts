@@ -15,7 +15,7 @@
 import { routePartykitRequest, Server } from 'partyserver';
 import type { Connection, WSMessage } from 'partyserver';
 import { Lobby } from './lobby';
-import { RoomEngine } from './room';
+import { RoomEngine, SNAPSHOT_MAX_AGE_MS } from './room';
 
 export { Lobby };
 
@@ -38,7 +38,11 @@ export class Main extends Server<Env> {
       },
       storage: {
         get: <T>(key: string) => ctx.storage.get<T>(key),
-        put: <T>(key: string, value: T) => ctx.storage.put<T>(key, value),
+        put: async <T>(key: string, value: T) => {
+          await ctx.storage.put<T>(key, value);
+          // Timers don't survive eviction; the alarm does. See onAlarm.
+          await ctx.storage.setAlarm(Date.now() + SNAPSHOT_MAX_AGE_MS);
+        },
         deleteAll: () => ctx.storage.deleteAll(),
       },
       broadcast: (data, without) => server.broadcast(data, without),
@@ -49,6 +53,18 @@ export class Main extends Server<Env> {
   /** Restore a recent snapshot before any connection or request is handled. */
   onStart(): Promise<void> {
     return this.engine.onStart();
+  }
+
+  /**
+   * Delete an abandoned room's snapshot (which holds its password) once it is
+   * too old to be restored. A room with open sockets is checked again later.
+   */
+  async onAlarm(): Promise<void> {
+    if (this.getConnections()[Symbol.iterator]().next().done) {
+      await this.ctx.storage.deleteAll();
+    } else {
+      await this.ctx.storage.setAlarm(Date.now() + SNAPSHOT_MAX_AGE_MS);
+    }
   }
 
   onConnect(conn: Connection): void {
