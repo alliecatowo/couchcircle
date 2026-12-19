@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   // early-return (no respondWith) for:
   // 1. non-GET requests
   // 2. cross-origin requests
-  // 3. /parties/* (PartyKit WS + HTTP endpoints)
+  // 3. /parties/* (realtime WS + HTTP endpoints)
   // 4. websocket upgrades (ws: / wss:)
   if (request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;

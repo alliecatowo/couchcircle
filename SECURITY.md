@@ -7,7 +7,7 @@ problem. No marketing — just the threat model.
 ## What CouchCircle is (and isn't)
 
 - **No accounts, no database, no history.** Room state lives in memory in a
-  PartyKit room with a short-lived storage snapshot for restart resilience.
+  Durable Object with a short-lived storage snapshot for restart resilience.
 - **No recording.** Nothing you watch, say, or share is captured server-side.
 - **Ephemeral by design.** Rooms dissolve into the haze when everyone drifts off;
   the lobby's couch-code → room mapping is purged 24h after creation.
@@ -35,7 +35,7 @@ A room may set a password. Be clear-eyed about what it is:
   nothing valuable to protect at rest because rooms are ephemeral and in-memory.
 - It is **never placed in `RoomState` and never broadcast**; it lives only as a
   private field on the room engine and in the throttled storage snapshot.
-- Its confidentiality **depends entirely on TLS** in transit (Vercel + PartyKit
+- Its confidentiality **depends entirely on TLS** in transit (Vercel and Cloudflare
   both terminate TLS). We make no secrecy claim independent of the transport.
 - **Do not reuse a real password here.** If you need actual access control, this
   app is the wrong tool — it has no accounts on purpose.
@@ -55,10 +55,10 @@ A room may set a password. Be clear-eyed about what it is:
   Behind Cloudflare/Vercel it reads the real client IP from `CF-Connecting-IP`,
   then the first hop of `X-Forwarded-For`, then `X-Real-IP`.
 - **CORS allowlist on the lobby.** In production set `ALLOWED_ORIGINS`
-  (comma-separated) on the PartyKit deploy; the lobby reflects a request `Origin`
+  (comma-separated) on the Worker deploy; the lobby reflects a request `Origin`
   **only** when it matches — never a wildcard. With `ALLOWED_ORIGINS` unset the
   lobby falls back to a permissive dev mode (localhost + echo) for local testing,
-  so **production deploys must set it.** (The realtime WebSocket party is not
+  so **production deploys must set it.** (The room WebSocket is not
   origin-restricted — room ids are the unguessable secret there.)
 - **Capacity cap.** Twelve seats (the seat map is the cap); a 13th joiner is
   turned away.
@@ -85,7 +85,7 @@ The Next.js frontend (`next.config.mjs`) sends, on every route:
 - `X-Frame-Options: DENY` (anti-clickjacking)
 
 There is **no Content-Security-Policy** by design: a CSP strict enough to be
-worth shipping would break the YouTube iframe, PartyKit WebSockets, and
+worth shipping would break the YouTube iframe, the realtime WebSocket, and
 `getDisplayMedia`. We judged a broken-but-strict CSP worse than none; revisit if
 the embed surface shrinks.
 

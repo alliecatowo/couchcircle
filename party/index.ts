@@ -1,21 +1,49 @@
 /**
- * CouchCircle — main room party (§7 of ARCHITECTURE.md).
+ * CouchCircle — realtime Worker entry and main room server (§7 of ARCHITECTURE.md).
  *
- * A thin `Party.Server` default export that delegates every lifecycle event to
- * {@link RoomEngine}, which owns the authoritative {@link RoomState}, the private
- * password, all timers, and the broadcast/persist logic.
+ * `Main` is a thin PartyServer Durable Object that delegates every lifecycle
+ * event to {@link RoomEngine}, which owns the authoritative {@link RoomState},
+ * the private password, all timers, and the broadcast/persist logic.
  *
- * PartyKit's esbuild does not resolve the `@/*` alias for party code, so the
- * engine is imported via a relative path.
+ * The class names are the public URL: `routePartykitRequest` maps the `Main` and
+ * `Lobby` bindings in wrangler.jsonc to `/parties/main/:id` and
+ * `/parties/lobby/:id`.
+ *
+ * Hibernation stays off (the PartyServer default): the engine keeps live state
+ * and timers in memory.
  */
-import type * as Party from 'partykit/server';
+import { routePartykitRequest, Server } from 'partyserver';
+import type { Connection, WSMessage } from 'partyserver';
+import { Lobby } from './lobby';
 import { RoomEngine } from './room';
 
-export default class MainServer implements Party.Server {
+export { Lobby };
+
+export interface Env {
+  Main: DurableObjectNamespace<Main>;
+  Lobby: DurableObjectNamespace<Lobby>;
+  /** Comma-separated CORS allowlist for the lobby. Unset = permissive dev mode. */
+  ALLOWED_ORIGINS?: string;
+}
+
+export class Main extends Server<Env> {
   private readonly engine: RoomEngine;
 
-  constructor(readonly room: Party.Room) {
-    this.engine = new RoomEngine(room);
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const server = this;
+    this.engine = new RoomEngine({
+      get id() {
+        return server.name;
+      },
+      storage: {
+        get: <T>(key: string) => ctx.storage.get<T>(key),
+        put: <T>(key: string, value: T) => ctx.storage.put<T>(key, value),
+        deleteAll: () => ctx.storage.deleteAll(),
+      },
+      broadcast: (data, without) => server.broadcast(data, without),
+      getConnection: (id) => server.getConnection(id),
+    });
   }
 
   /** Restore a recent snapshot before any connection or request is handled. */
@@ -23,20 +51,29 @@ export default class MainServer implements Party.Server {
     return this.engine.onStart();
   }
 
-  onConnect(conn: Party.Connection): void {
+  onConnect(conn: Connection): void {
     this.engine.onConnect(conn);
   }
 
-  onMessage(message: string | ArrayBuffer | ArrayBufferView, sender: Party.Connection): void {
+  onMessage(sender: Connection, message: WSMessage): void {
     this.engine.onMessage(message, sender);
   }
 
-  onClose(conn: Party.Connection): void {
+  onClose(conn: Connection): void {
     this.engine.onClose(conn);
   }
 
-  onError(conn: Party.Connection): void {
+  onError(conn: Connection): void {
     // A socket-level error is effectively a disconnect; reuse close handling.
     this.engine.onClose(conn);
   }
 }
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return (
+      (await routePartykitRequest(request, env)) ??
+      new Response('Not found', { status: 404 })
+    );
+  },
+} satisfies ExportedHandler<Env>;

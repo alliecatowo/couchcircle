@@ -1,23 +1,24 @@
 /**
- * CouchCircle — lobby party (§7 of ARCHITECTURE.md).
+ * CouchCircle — lobby server (§7 of ARCHITECTURE.md).
  *
- * A single-instance HTTP-only party (addressed as room id "index") that maps
+ * A single-instance HTTP-only Durable Object (addressed as room id "index") that maps
  * human join codes to opaque room ids:
  *
  *   POST /parties/lobby/index   { action: 'create' }      → { roomId, joinCode }
  *   GET  /parties/lobby/index?code=MOSS-420               → { roomId } | 404 { error }
  *
- * The mapping lives in `room.storage` (so it survives restarts) and is purged
+ * The mapping lives in Durable Object storage (so it survives restarts) and is purged
  * lazily: entries older than 24h are dropped on access. There is deliberately
  * NO listing endpoint — codes are unguessable enough for an ephemeral party app
  * and we never want to enumerate live rooms.
  *
- * PartyKit's esbuild does not resolve the `@/*` tsconfig alias for party code,
- * so shared modules are imported via relative paths.
+ * Server code is bundled by Wrangler; shared modules are imported via relative
+ * paths.
  */
-import type * as Party from 'partykit/server';
+import { Server } from 'partyserver';
 import { generateJoinCode, normalizeJoinCode } from '../shared/join-codes';
 import { RateLimiter } from './rate-limit';
+import type { Env } from './index';
 
 /** A stored code → room mapping. */
 interface CodeRecord {
@@ -61,7 +62,7 @@ const CORS_STATIC_HEADERS: Record<string, string> = {
 /**
  * Resolve the `Access-Control-Allow-Origin` value for one request.
  *
- * Production intent: set `ALLOWED_ORIGINS` (comma-separated) on the PartyKit
+ * Production intent: set `ALLOWED_ORIGINS` (comma-separated) on the Worker
  * deploy (e.g. `https://couchcircle.app,https://www.couchcircle.app`). We then
  * reflect the request `Origin` ONLY when it appears in that allowlist — never a
  * wildcard. A wildcard would let any site on the internet call the lobby and
@@ -75,7 +76,7 @@ const CORS_STATIC_HEADERS: Record<string, string> = {
  * Returns the exact origin string to reflect, or `null` when the request's
  * origin is not allowed (caller omits the ACAO header entirely → browser blocks).
  */
-function resolveAllowedOrigin(origin: string | null, env: Record<string, unknown>): string | null {
+function resolveAllowedOrigin(origin: string | null, env: { ALLOWED_ORIGINS?: unknown }): string | null {
   const configured = parseAllowedOrigins(env.ALLOWED_ORIGINS);
 
   // Production / explicit allowlist: reflect only exact matches.
@@ -127,15 +128,13 @@ function json(body: unknown, status: number, allowOrigin: string | null): Respon
   });
 }
 
-export default class LobbyServer implements Party.Server {
+export class Lobby extends Server<Env> {
   /** Per-IP sliding-window limiter (in-memory; resets if the instance recycles). */
   private readonly limiter = new RateLimiter();
 
-  constructor(readonly room: Party.Room) {}
-
-  async onRequest(req: Party.Request): Promise<Response> {
+  async onRequest(req: Request): Promise<Response> {
     // Decide the allowed origin once per request from the deploy's allowlist.
-    const allowOrigin = resolveAllowedOrigin(req.headers.get('Origin'), this.room.env);
+    const allowOrigin = resolveAllowedOrigin(req.headers.get('Origin'), this.env);
 
     // Preflight: answer immediately with the resolved CORS headers. We still
     // 204 even when the origin isn't allowed — we just omit ACAO, so the
@@ -162,7 +161,7 @@ export default class LobbyServer implements Party.Server {
   }
 
   /** POST { action: 'create' } → allocate a fresh room id + unique join code. */
-  private async handleCreate(req: Party.Request, allowOrigin: string | null): Promise<Response> {
+  private async handleCreate(req: Request, allowOrigin: string | null): Promise<Response> {
     let action: unknown;
     try {
       const body = (await req.json()) as { action?: unknown };
@@ -183,7 +182,7 @@ export default class LobbyServer implements Party.Server {
     let joinCode = '';
     for (let i = 0; i < CODE_RETRIES; i++) {
       const candidate = generateJoinCode();
-      const existing = await this.room.storage.get<CodeRecord>(candidate);
+      const existing = await this.ctx.storage.get<CodeRecord>(candidate);
       if (!existing) {
         joinCode = candidate;
         break;
@@ -195,12 +194,12 @@ export default class LobbyServer implements Party.Server {
     }
 
     const record: CodeRecord = { roomId, createdAt: now };
-    await this.room.storage.put(joinCode, record);
+    await this.ctx.storage.put(joinCode, record);
     return json({ roomId, joinCode }, 200, allowOrigin);
   }
 
   /** GET ?code=MOSS-420 → { roomId }; ?yt=<id> → oEmbed metadata; else 404. */
-  private async handleResolve(req: Party.Request, allowOrigin: string | null): Promise<Response> {
+  private async handleResolve(req: Request, allowOrigin: string | null): Promise<Response> {
     const url = new URL(req.url);
 
     // YouTube oEmbed drill-down (§4). Strictly id-validated, cached, never a
@@ -216,9 +215,9 @@ export default class LobbyServer implements Party.Server {
     }
 
     const now = Date.now();
-    const record = await this.room.storage.get<CodeRecord>(code);
+    const record = await this.ctx.storage.get<CodeRecord>(code);
     if (!record || now - record.createdAt > PURGE_AFTER_MS) {
-      if (record) await this.room.storage.delete(code);
+      if (record) await this.ctx.storage.delete(code);
       return json({ error: 'room-not-found' }, 404, allowOrigin);
     }
     return json({ roomId: record.roomId }, 200, allowOrigin);
@@ -242,7 +241,7 @@ export default class LobbyServer implements Party.Server {
     const now = Date.now();
 
     // Serve a fresh cache hit; drop a stale one so we re-fetch below.
-    const cached = await this.room.storage.get<OEmbedRecord>(key);
+    const cached = await this.ctx.storage.get<OEmbedRecord>(key);
     if (cached && now - cached.fetchedAt <= OEMBED_TTL_MS) {
       return json({ title: cached.title, author: cached.author, thumbnail: cached.thumbnail }, 200, allowOrigin);
     }
@@ -280,7 +279,7 @@ export default class LobbyServer implements Party.Server {
     };
     // Best-effort cache write; a failure just means the next lookup re-fetches.
     try {
-      await this.room.storage.put(key, record);
+      await this.ctx.storage.put(key, record);
     } catch {
       // ignore
     }
@@ -290,21 +289,24 @@ export default class LobbyServer implements Party.Server {
 
   /** Drop any stored mappings older than 24h. */
   private async purgeStale(now: number): Promise<void> {
-    const all = await this.room.storage.list<CodeRecord>();
+    const all = await this.ctx.storage.list<CodeRecord>();
     const dead: string[] = [];
     for (const [code, rec] of all) {
       if (now - rec.createdAt > PURGE_AFTER_MS) dead.push(code);
     }
-    if (dead.length) await this.room.storage.delete(dead);
+    // Durable Object storage deletes at most 128 keys per call.
+    for (let i = 0; i < dead.length; i += 128) {
+      await this.ctx.storage.delete(dead.slice(i, i + 128));
+    }
   }
 }
 
 /**
- * Best-effort client IP for rate-limiting. PartyKit sits behind Cloudflare, so
+ * Best-effort client IP for rate-limiting. Workers run behind Cloudflare's edge, so
  * `CF-Connecting-IP` is the real client; we fall back to forwarded headers and
  * finally a constant bucket so a missing header still rate-limits *something*.
  */
-function clientIp(req: Party.Request): string {
+function clientIp(req: Request): string {
   return (
     req.headers.get('CF-Connecting-IP') ??
     req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??

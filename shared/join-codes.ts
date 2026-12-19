@@ -4,7 +4,7 @@
  * Codes look like `WORD-NNN` (e.g. `MOSS-420`, `COUCH-117`): one cozy /
  * sesh-adjacent word, a dash, and a three-digit number in 100–999.
  *
- * Runs in BOTH workerd (the PartyKit server) and the browser. Uses only
+ * Runs in BOTH workerd (the realtime Worker) and the browser. Uses only
  * `crypto.getRandomValues` for randomness — no Node APIs, no `Math.random`.
  */
 

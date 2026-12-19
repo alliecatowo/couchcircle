@@ -5,13 +5,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:party": "partykit dev --port 1999",
+    "dev:party": "wrangler dev --port 1999",
     "dev:all": "concurrently -n web,party -c blue,magenta \"npm run dev\" \"npm run dev:party\"",
     "build": "next build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p party",
     "test": "vitest run",
     "start": "next start",
-    "deploy:party": "partykit deploy"
+    "deploy:realtime": "wrangler deploy --var ALLOWED_ORIGINS:https://couchcircle.vercel.app,https://virtu-sesh.vercel.app"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",
@@ -29,27 +29,23 @@
     "lucide-react": "^1.92.0",
     "nanoid": "^6.0.2",
     "next": "^16.5.2",
+    "partyserver": "^0.5.10",
     "partysocket": "^1.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/youtube": "^0.3.0",
     "concurrently": "^10.1.0",
-    "partykit": "^0.0.115",
     "tailwindcss": "^4.3.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  },
-  "overrides": {
-    "undici": "^6.28.1",
-    "partykit": {
-      "esbuild": "^0.25.12"
-    }
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
   }
 }

@@ -24,7 +24,10 @@ jobs:
         run: npm ci
 
       - name: Type check
-        run: npx tsc --noEmit
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
 
       - name: Build
         run: npm run build
@@ -35,17 +38,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
-      - name: Boot PartyKit dev server
+      - name: Boot realtime server (wrangler dev, local mode)
         run: |
-          npx partykit dev --port 1999 &
-          echo "PARTYKIT_PID=$!" >> "$GITHUB_ENV"
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:1999/ > /dev/null 2>&1; then
-              echo "PartyKit ready after ${i}s"
-              break
+          npx wrangler dev --port 1999 --ip 127.0.0.1 > /tmp/wrangler-dev.log 2>&1 &
+          echo "REALTIME_PID=$!" >> "$GITHUB_ENV"
+          # Poll until ready (max 60s). Any HTTP answer, 404 included, counts.
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:1999/; then
+              echo "Realtime server ready after ${i}s"
+              exit 0
             fi
             sleep 1
           done
+          cat /tmp/wrangler-dev.log
+          exit 1
 
       - name: Load test
         run: |
@@ -55,11 +61,14 @@ jobs:
             echo "scripts/load-test.mjs not found — skipping load test (will be required once the script lands)"
           fi
 
-      - name: Kill PartyKit
+      - name: Smoke test (local)
+        run: node scripts/smoke.mjs
+
+      - name: Stop realtime server
         if: always()
         run: |
-          if [ -n "$PARTYKIT_PID" ]; then
-            kill "$PARTYKIT_PID" 2>/dev/null || true
+          if [ -n "$REALTIME_PID" ]; then
+            kill "$REALTIME_PID" 2>/dev/null || true
           fi
 
   deploy:
@@ -67,58 +76,56 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Repository *variable* (not a secret): couchcircle.<subdomain>.workers.dev
+      REALTIME_HOST: ${{ vars.REALTIME_HOST }}
 
     steps:
+      - name: Check Cloudflare credentials
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set; skipping the realtime deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.creds.outputs.ready == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node
+        if: steps.creds.outputs.ready == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
+        if: steps.creds.outputs.ready == 'true'
         run: npm ci
 
-      - name: Deploy PartyKit
-        env:
-          PARTYKIT_TOKEN: ${{ secrets.PARTYKIT_TOKEN }}
-          PARTYKIT_LOGIN: alliecatowo
-        run: |
-          if [ -z "$PARTYKIT_TOKEN" ]; then
-            echo "WARNING: PARTYKIT_TOKEN secret not set — skipping PartyKit deploy (fork or missing secret)"
-            exit 0
-          fi
-          npx partykit deploy --var ALLOWED_ORIGINS=https://couchcircle.vercel.app,https://virtu-sesh.vercel.app
+      - name: Deploy realtime Worker
+        if: steps.creds.outputs.ready == 'true'
+        run: npm run deploy:realtime
 
       - name: Smoke test
-        env:
-          PARTYKIT_TOKEN: ${{ secrets.PARTYKIT_TOKEN }}
+        if: steps.creds.outputs.ready == 'true'
         run: |
-          if [ -z "$PARTYKIT_TOKEN" ]; then
-            echo "WARNING: deploy secrets not set — skipping smoke test"
-            exit 0
-          fi
-
-          echo "--- smoke: lobby create ---"
-          STATUS=$(curl -sf -o /tmp/lobby_response.json -w "%{http_code}" \
-            -X POST https://couchcircle.alliecatowo.partykit.dev/parties/lobby/index \
-            -H "Content-Type: application/json" \
-            -d '{"action":"create"}' || echo "000")
-          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 300 ]; then
-            echo "PASS lobby create returned $STATUS"
-            cat /tmp/lobby_response.json | head -3
+          if [ -z "$REALTIME_HOST" ]; then
+            echo "::warning::REALTIME_HOST variable not set; skipping the lobby smoke test."
           else
-            echo "FAIL lobby create returned $STATUS"
-            exit 1
+            echo "--- smoke: lobby create ---"
+            # A first-ever workers.dev hostname can take a minute to resolve.
+            curl -sS --fail --retry 6 --retry-delay 10 --retry-all-errors \
+              -X POST "https://$REALTIME_HOST/parties/lobby/index" \
+              -H "Content-Type: application/json" \
+              -d '{"action":"create"}'
+            echo
           fi
 
           echo "--- smoke: Vercel homepage ---"
-          HTTP_CODE=$(curl -sf -o /dev/null -w "%{http_code}" https://couchcircle.vercel.app || echo "000")
-          if [ "$HTTP_CODE" = "200" ]; then
-            echo "PASS vercel homepage returned 200"
-          else
-            echo "FAIL vercel homepage returned $HTTP_CODE"
-            exit 1
-          fi
+          curl -sS --fail -o /dev/null https://couchcircle.vercel.app

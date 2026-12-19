@@ -5,7 +5,7 @@
  * max number of hits allowed within a rolling window. We keep timestamps of
  * recent hits and prune anything older than the window before deciding.
  *
- * Pure: no PartyKit / Node APIs, so it is trivially testable and safe in
+ * Pure: no Workers / Node APIs, so it is trivially testable and safe in
  * workerd. One instance lives on the room server (per-connection categories)
  * and a separate per-IP variant guards the lobby.
  */

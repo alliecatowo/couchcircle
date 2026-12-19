@@ -4,7 +4,7 @@ const nextConfig = {
    * Security headers for the public deploy. Applied to every route.
    *
    * Deliberately minimal: CouchCircle embeds a third-party YouTube iframe, opens
-   * PartyKit WebSockets to another origin, and uses screen-share (display-capture).
+   * realtime WebSockets to another origin, and uses screen-share (display-capture).
    * A heavy-handed CSP would break all three, so we ship the high-value,
    * low-risk headers and document the CSP decision in SECURITY.md instead.
    */

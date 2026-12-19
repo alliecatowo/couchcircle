@@ -19,12 +19,13 @@ the concern in your report — do NOT unilaterally change shared signatures.
 - Next.js 15 (App Router) + React 19 + TypeScript **strict**
 - Tailwind CSS **v4** — CSS-first config via `@theme` in `app/globals.css`. There is NO
   `tailwind.config.*` file. Do not create one.
-- PartyKit (`party/` dir) for the realtime server; `partysocket` on the client.
+- PartyServer on Cloudflare Workers + Durable Objects (`party/` dir, `wrangler.jsonc`) for the
+  realtime server; `partysocket` on the client.
 - `framer-motion` (import from `"framer-motion"`) for animation, `lucide-react` icons,
   Radix primitives wrapped in `components/ui/*`.
 - `hls.js` via **dynamic import** for HLS direct URLs.
 - No database, no accounts, no payments. Rooms are ephemeral in-memory state in the
-  PartyKit room (with a throttled `room.storage` snapshot for restart resilience).
+  room's Durable Object (with a throttled storage snapshot for restart resilience).
 
 Path alias: `@/*` → repo root (e.g. `@/shared/protocol`, `@/lib/identity`,
 `@/components/ui/button`).
@@ -36,11 +37,11 @@ Importing from other modules per the contracts below is expected and fine.
 
 | Path | Owner task |
 |---|---|
-| package.json, tsconfig.json, next.config.mjs, postcss.config.mjs, partykit.json, .gitignore, .env.example | scaffold |
+| package.json, tsconfig.json, next.config.mjs, postcss.config.mjs, wrangler.jsonc, .gitignore, .env.example | scaffold |
 | shared/protocol.ts, shared/constants.ts, shared/join-codes.ts, lib/realtime/types.ts, lib/media/adapter.ts | protocol |
 | DESIGN.md, app/globals.css, app/layout.tsx, lib/utils.ts, components/ui/* | design-system |
 | lib/identity.ts | identity |
-| party/index.ts, party/room.ts, party/lobby.ts, party/rate-limit.ts | party-server |
+| party/index.ts, party/host.ts, party/room.ts, party/lobby.ts, party/rate-limit.ts | party-server |
 | lib/realtime/connection.ts, lib/realtime/room-context.tsx | realtime-client |
 | lib/sync/sync-engine.ts | sync-engine |
 | lib/media/youtube.ts, lib/media/url-parse.ts | yt-adapter |
@@ -292,7 +293,7 @@ export const MAX_EVENTS = 80;
 export const DISCONNECT_GRACE_MS = 60_000;
 export const SPARK_DEFAULT_SECONDS = 5;
 export const SNACK_VOTE_WINDOW_MS = 30_000;
-export const DEFAULT_PARTYKIT_HOST = '127.0.0.1:1999';
+export const DEFAULT_PARTY_HOST = '127.0.0.1:1999';
 export const SAMPLE_VIDEOS = {
   mp4: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
   hls: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
@@ -320,8 +321,9 @@ export const ACCENT_COLORS: string[];     // 8 warm hex accents matching DESIGN.
 
 ## 7. Realtime server — `party/`
 
-`partykit.json`: name `couchcircle`, `main: "party/index.ts"`, `parties: { "lobby": "party/lobby.ts" }`,
-recent `compatibilityDate`.
+`wrangler.jsonc`: name `couchcircle`, `main: "party/index.ts"`, SQLite-backed Durable Object
+bindings `Main` (rooms) and `Lobby`. `routePartykitRequest` maps them to `/parties/main/:id` and
+`/parties/lobby/:id`. `room.storage` below means the Durable Object's `ctx.storage`.
 
 ### Lobby (`party/lobby.ts`) — single instance, room id `index`, HTTP only
 
@@ -335,7 +337,7 @@ recent `compatibilityDate`.
 - Purge mappings older than 24h lazily on access.
 - Never enumerable; no listing endpoint.
 
-### Room (`party/index.ts` default export + `party/room.ts` logic)
+### Room (`Main` in `party/index.ts` + `party/room.ts` logic)
 
 Connection-level map `connectionId → participantId`. The room holds `RoomState` in memory
 plus a private `password?: string` (NEVER placed in `RoomState` or broadcast). Persist a
@@ -498,7 +500,8 @@ export interface RoomContextValue {
 
 ### `lib/realtime/connection.ts` (realtime-client task)
 
-- `export function partyHost(): string` → `process.env.NEXT_PUBLIC_PARTYKIT_HOST ?? DEFAULT_PARTYKIT_HOST`.
+- `export function partyHost(): string` → `NEXT_PUBLIC_REALTIME_HOST`, else
+  `DEFAULT_PARTY_HOST` on localhost, else an unresolvable placeholder.
 - `export function lobbyUrl(): string` → `http(s)://{host}/parties/lobby/index`
   (https unless host is localhost/127.0.0.1).
 - `export async function createRoom(): Promise<{ roomId: string; joinCode: string }>` (POST).
@@ -1008,9 +1011,9 @@ body classes, metadata (title "CouchCircle — watch together, actually together
 
 ## 16. Scripts & env
 
-`package.json` scripts: `dev` (next dev), `dev:party` (partykit dev --port 1999),
-`dev:all` (concurrently both), `build`, `typecheck` (tsc --noEmit), `start`,
-`deploy:party` (partykit deploy). `.env.example`: `NEXT_PUBLIC_PARTYKIT_HOST=127.0.0.1:1999`.
+`package.json` scripts: `dev` (next dev), `dev:party` (wrangler dev --port 1999),
+`dev:all` (concurrently both), `build`, `typecheck` (tsc for app and Worker), `start`,
+`deploy:realtime` (wrangler deploy). `.env.example`: `NEXT_PUBLIC_REALTIME_HOST=127.0.0.1:1999`.
 
 ## 17. Hosted Upload (future) — boundaries
 

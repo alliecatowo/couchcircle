@@ -4,7 +4,7 @@
  * `RoomEngine` owns the in-memory {@link RoomState}, a private password (never
  * placed in state or broadcast), the `connectionId → participantId` map, and all
  * server-side timers (disconnect grace, spark countdown, rotation auto-advance,
- * snack-vote tally). `party/index.ts` is a thin `Party.Server` that forwards
+ * snack-vote tally). `party/index.ts` is a thin PartyServer `Server` that forwards
  * lifecycle events here.
  *
  * Design rule (§4): everything durable lives in `RoomState` and is broadcast as
@@ -12,10 +12,10 @@
  * gets a `joined` reply. Ephemeral things (pong, reactions, webrtc relay) are
  * direct messages.
  *
- * PartyKit's esbuild does not resolve the `@/*` alias for party code, so shared
- * modules are imported via relative paths.
+ * Server code is bundled by Wrangler; shared modules are imported via relative
+ * paths.
  */
-import type * as Party from 'partykit/server';
+import type { RoomConnectionHandle, RoomHost } from './host';
 import {
   canControl,
   parseClientMessage,
@@ -123,7 +123,7 @@ export class RoomEngine {
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private persistDirty = false;
 
-  constructor(private readonly room: Party.Room) {}
+  constructor(private readonly room: RoomHost) {}
 
   // -------------------------------------------------------------------------
   // Lifecycle
@@ -158,12 +158,12 @@ export class RoomEngine {
   }
 
   /** A websocket opened; we wait for an explicit `room:join` before doing anything. */
-  onConnect(_conn: Party.Connection): void {
+  onConnect(_conn: RoomConnectionHandle): void {
     // No-op: identity is established by the room:join message.
   }
 
   /** Handle one inbound client message. */
-  onMessage(raw: string | ArrayBuffer | ArrayBufferView, sender: Party.Connection): void {
+  onMessage(raw: string | ArrayBuffer | ArrayBufferView, sender: RoomConnectionHandle): void {
     const text = typeof raw === 'string' ? raw : decodeBinary(raw);
     if (text === null) return;
     const msg = parseClientMessage(text);
@@ -201,7 +201,7 @@ export class RoomEngine {
   }
 
   /** A websocket closed. Mark disconnected + schedule removal. */
-  onClose(conn: Party.Connection): void {
+  onClose(conn: RoomConnectionHandle): void {
     this.limiter.forgetPrefix(`${conn.id}:`);
 
     // A projector window closing just decrements the count and re-broadcasts;
@@ -254,7 +254,7 @@ export class RoomEngine {
 
   private handleJoin(
     msg: Extract<ClientMessage, { type: 'room:join' }>,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
   ): void {
     // Projectors are second-screen viewers, not crew — handled entirely apart
     // from the participant/seat/capacity/password machinery below.
@@ -355,7 +355,7 @@ export class RoomEngine {
    */
   private handleProjectorJoin(
     msg: Extract<ClientMessage, { type: 'room:join' }>,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
   ): void {
     // Can't throw a movie onto a wall that doesn't exist yet.
     if (!this.state) {
@@ -381,7 +381,7 @@ export class RoomEngine {
    */
   private handleProjectorMessage(
     msg: ClientMessage,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
     projectorId: string,
   ): void {
     switch (msg.type) {
@@ -497,7 +497,7 @@ export class RoomEngine {
   // Message dispatch
   // -------------------------------------------------------------------------
 
-  private handleMessage(msg: ClientMessage, sender: Party.Connection, pid: string): void {
+  private handleMessage(msg: ClientMessage, sender: RoomConnectionHandle, pid: string): void {
     const state = this.state!;
     switch (msg.type) {
       case 'room:leave':
@@ -747,7 +747,7 @@ export class RoomEngine {
   // Presence / chat / reactions
   // -------------------------------------------------------------------------
 
-  private handleLeave(sender: Party.Connection, pid: string): void {
+  private handleLeave(sender: RoomConnectionHandle, pid: string): void {
     this.conns.delete(sender.id);
     if (!this.hasOtherConnection(pid, sender.id)) {
       // An explicit leave IS a disconnect — flip `connected` first so
@@ -806,7 +806,7 @@ export class RoomEngine {
 
   private handleQueueAdd(
     msg: Extract<ClientMessage, { type: 'queue:add' }>,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
     pid: string,
   ): boolean {
     const state = this.state!;
@@ -840,7 +840,7 @@ export class RoomEngine {
 
   private handleQueueRemove(
     msg: Extract<ClientMessage, { type: 'queue:remove' }>,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
     pid: string,
   ): boolean {
     const state = this.state!;
@@ -1058,7 +1058,7 @@ export class RoomEngine {
     }
   }
 
-  private handleRemoteGrant(toId: string, sender: Party.Connection, pid: string): boolean {
+  private handleRemoteGrant(toId: string, sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     if (state.remote.controllerId !== pid && state.hostId !== pid) {
       this.sendError(sender, 'not-allowed', "you don't have the remote to give");
@@ -1071,7 +1071,7 @@ export class RoomEngine {
     return true;
   }
 
-  private handleRemoteRevoke(sender: Party.Connection, pid: string): boolean {
+  private handleRemoteRevoke(sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     if (state.remote.controllerId !== pid && state.hostId !== pid) {
       this.sendError(sender, 'not-allowed', 'only the controller or host can do that');
@@ -1082,7 +1082,7 @@ export class RoomEngine {
     return true;
   }
 
-  private handleRemotePass(toId: string, sender: Party.Connection, pid: string): boolean {
+  private handleRemotePass(toId: string, sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     if (state.remote.controllerId !== pid) {
       this.sendError(sender, 'not-allowed', 'you have to hold the remote to pass it');
@@ -1103,7 +1103,7 @@ export class RoomEngine {
    * other state (a live holder, request/host-only mode) is a §10 violation:
    * those paths go through `remote:request`, never `remote:grab`.
    */
-  private handleRemoteGrab(sender: Party.Connection, pid: string): boolean {
+  private handleRemoteGrab(sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     const current = state.remote.controllerId;
     if (current === pid) return false; // you already hold it — silent no-op, never an error
@@ -1243,7 +1243,7 @@ export class RoomEngine {
     return true;
   }
 
-  private handleRotationPass(direction: 'left' | 'right', sender: Party.Connection, pid: string): boolean {
+  private handleRotationPass(direction: 'left' | 'right', sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     const s = state.sesh;
     if (!s.rotationActive || s.rotationIds.length === 0) return false;
@@ -1261,7 +1261,7 @@ export class RoomEngine {
     return true;
   }
 
-  private handleRotationHit(sender: Party.Connection, pid: string): boolean {
+  private handleRotationHit(sender: RoomConnectionHandle, pid: string): boolean {
     const s = this.state!.sesh;
     if (!s.rotationIds.includes(pid)) {
       this.sendError(sender, 'not-allowed', 'join the rotation first');
@@ -1273,7 +1273,7 @@ export class RoomEngine {
     return true;
   }
 
-  private handleCountdownStart(seconds: number, sender: Party.Connection, pid: string): boolean {
+  private handleCountdownStart(seconds: number, sender: RoomConnectionHandle, pid: string): boolean {
     const s = this.state!.sesh;
     if (!s.enabled) {
       this.sendError(sender, 'not-allowed', 'turn on sesh mode first');
@@ -1368,7 +1368,7 @@ export class RoomEngine {
   }
 
   /** Open a 10s "raise one 🥂" window. Circle member only; needs ≥1 member. */
-  private handleToastStart(sender: Party.Connection, pid: string): boolean {
+  private handleToastStart(sender: RoomConnectionHandle, pid: string): boolean {
     const s = this.state!.sesh;
     const members = this.circleMembers();
     if (!members.includes(pid)) {
@@ -1393,7 +1393,7 @@ export class RoomEngine {
   }
 
   /** A circle member raises their 🥂 (deduped). May land the CLINK early. */
-  private handleToastRaise(sender: Party.Connection, pid: string): boolean {
+  private handleToastRaise(sender: RoomConnectionHandle, pid: string): boolean {
     const s = this.state!.sesh;
     const now = Date.now();
     if (!s.toast || s.toast.endsAt <= now) {
@@ -1478,7 +1478,7 @@ export class RoomEngine {
   private handleGameStart(
     kind: GameKind,
     value: string | undefined,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
     pid: string,
   ): boolean {
     const s = this.state!.sesh;
@@ -1508,7 +1508,7 @@ export class RoomEngine {
   private handleGameAction(
     action: string,
     value: string | undefined,
-    sender: Party.Connection,
+    sender: RoomConnectionHandle,
     pid: string,
   ): boolean {
     const game = this.state!.sesh.game;
@@ -1535,7 +1535,7 @@ export class RoomEngine {
   }
 
   /** Stop the running game. Starter, controller, or host only. */
-  private handleGameStop(sender: Party.Connection, pid: string): boolean {
+  private handleGameStop(sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     const game = state.sesh.game;
     if (!game) return false;
@@ -1551,7 +1551,7 @@ export class RoomEngine {
 
   // ---- sip roulette 🎲 -------------------------------------------------------
 
-  private startRoulette(sender: Party.Connection, pid: string): boolean {
+  private startRoulette(sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     const eligible = this.connectedCrewIds();
     if (eligible.length === 0) {
@@ -1587,7 +1587,7 @@ export class RoomEngine {
 
   // ---- most likely to… 🗳️ ---------------------------------------------------
 
-  private startMostLikely(value: string | undefined, sender: Party.Connection, pid: string): boolean {
+  private startMostLikely(value: string | undefined, sender: RoomConnectionHandle, pid: string): boolean {
     const prompt = clampText(String(value ?? ''), MAX_PROMPT_LEN);
     if (!prompt) {
       this.sendError(sender, 'invalid-message', 'that prompt got lost on the way');
@@ -1607,7 +1607,7 @@ export class RoomEngine {
     return true;
   }
 
-  private mostLikelyVote(value: string | undefined, sender: Party.Connection, pid: string): boolean {
+  private mostLikelyVote(value: string | undefined, sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     const game = state.sesh.game;
     if (!game || game.kind !== 'most-likely' || !game.votes) return false;
@@ -1656,7 +1656,7 @@ export class RoomEngine {
 
   // ---- movie bingo 🍿 -------------------------------------------------------
 
-  private startMovieBingo(value: string | undefined, sender: Party.Connection, pid: string): boolean {
+  private startMovieBingo(value: string | undefined, sender: RoomConnectionHandle, pid: string): boolean {
     let parsed: unknown;
     try {
       parsed = JSON.parse(String(value ?? ''));
@@ -1682,7 +1682,7 @@ export class RoomEngine {
     return true;
   }
 
-  private bingoHit(value: string | undefined, sender: Party.Connection, pid: string): boolean {
+  private bingoHit(value: string | undefined, sender: RoomConnectionHandle, pid: string): boolean {
     const game = this.state!.sesh.game;
     if (!game || game.kind !== 'movie-bingo' || !game.triggers) return false;
     const index = this.bingoIndex(value, game.triggers.length);
@@ -1701,7 +1701,7 @@ export class RoomEngine {
     return true;
   }
 
-  private bingoConfirm(value: string | undefined, sender: Party.Connection, pid: string): boolean {
+  private bingoConfirm(value: string | undefined, sender: RoomConnectionHandle, pid: string): boolean {
     const game = this.state!.sesh.game;
     if (!game || game.kind !== 'movie-bingo' || !game.triggers || !game.pendingHit) return false;
     const index = this.bingoIndex(value, game.triggers.length);
@@ -2012,13 +2012,13 @@ export class RoomEngine {
   // Permission helpers
   // -------------------------------------------------------------------------
 
-  private requireControl(sender: Party.Connection, pid: string): boolean {
+  private requireControl(sender: RoomConnectionHandle, pid: string): boolean {
     if (canControl(this.state!, pid)) return true;
     this.sendError(sender, 'not-allowed', 'ask for the remote first');
     return false;
   }
 
-  private requireControlOrHost(sender: Party.Connection, pid: string): boolean {
+  private requireControlOrHost(sender: RoomConnectionHandle, pid: string): boolean {
     const state = this.state!;
     if (state.hostId === pid || state.remote.controllerId === pid) return true;
     this.sendError(sender, 'not-allowed', 'that needs the host or the remote');
@@ -2052,7 +2052,7 @@ export class RoomEngine {
     this.room.broadcast(serializeMessage(msg));
   }
 
-  private reply(conn: Party.Connection, msg: ServerMessage): void {
+  private reply(conn: RoomConnectionHandle, msg: ServerMessage): void {
     conn.send(serializeMessage(msg));
   }
 
@@ -2072,15 +2072,15 @@ export class RoomEngine {
     }
   }
 
-  private sendError(conn: Party.Connection, code: ErrorCode, message: string): void {
+  private sendError(conn: RoomConnectionHandle, code: ErrorCode, message: string): void {
     conn.send(serializeMessage({ type: 'error', code, message }));
   }
 
-  private rateLimited(conn: Party.Connection): void {
+  private rateLimited(conn: RoomConnectionHandle): void {
     this.sendError(conn, 'rate-limited', 'whoa, slow down');
   }
 
-  private rateOk(sender: Party.Connection, category: RateCategory): boolean {
+  private rateOk(sender: RoomConnectionHandle, category: RateCategory): boolean {
     return this.limiter.check(`${sender.id}:${category}`, RATE_RULES[category]);
   }
 
@@ -2163,7 +2163,7 @@ function decodeBinary(raw: ArrayBuffer | ArrayBufferView): string | null {
 }
 
 /** Close a connection politely after a tick so a just-sent error is flushed. */
-function closeSoon(conn: Party.Connection): void {
+function closeSoon(conn: RoomConnectionHandle): void {
   setTimeout(() => {
     try {
       conn.close(1000, 'bye');

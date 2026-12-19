@@ -1,5 +1,5 @@
 /**
- * CouchCircle — low-level PartyKit connection wrapper (§8 of ARCHITECTURE.md).
+ * CouchCircle — low-level realtime connection wrapper (§8 of ARCHITECTURE.md).
  *
  * Exports four helper functions for resolving rooms via the lobby, plus
  * `createRoomConnection` which wraps a `PartySocket` with typed messaging,
@@ -9,32 +9,36 @@
 import PartySocket from 'partysocket';
 import { serializeMessage } from '@/shared/protocol';
 import type { ClientMessage, ServerMessage } from '@/shared/protocol';
-import { PING_INTERVAL_MS, DEFAULT_PARTYKIT_HOST } from '@/shared/constants';
+import { PING_INTERVAL_MS, DEFAULT_PARTY_HOST } from '@/shared/constants';
 import type { RoomConnection } from '@/lib/realtime/types';
 
 // ---------------------------------------------------------------------------
 // Host / URL helpers
 // ---------------------------------------------------------------------------
 
-/** The deployed PartyKit host, used automatically on non-localhost origins. */
-const PRODUCTION_PARTYKIT_HOST = 'couchcircle.alliecatowo.partykit.dev';
+/**
+ * Placeholder for a deployed frontend that has no realtime host configured.
+ * `.invalid` never resolves (RFC 2606), so the UI shows its ordinary "server
+ * unreachable" state instead of crashing.
+ */
+const UNCONFIGURED_HOST = 'realtime-host-not-configured.invalid';
 
 /**
- * Returns the PartyKit host: explicit env wins; otherwise localhost dev
- * defaults to the local party server and any deployed origin defaults to the
- * production PartyKit deployment (so the frontend deploy needs no env vars).
+ * Returns the realtime server host: `NEXT_PUBLIC_REALTIME_HOST` wins; otherwise
+ * localhost dev uses the local `wrangler dev` server. A deployed origin has no
+ * default, because the workers.dev hostname depends on the Cloudflare account.
  */
 export function partyHost(): string {
-  if (process.env.NEXT_PUBLIC_PARTYKIT_HOST) {
-    return process.env.NEXT_PUBLIC_PARTYKIT_HOST;
+  if (process.env.NEXT_PUBLIC_REALTIME_HOST) {
+    return process.env.NEXT_PUBLIC_REALTIME_HOST;
   }
   if (
     typeof window !== 'undefined' &&
     !['localhost', '127.0.0.1'].includes(window.location.hostname)
   ) {
-    return PRODUCTION_PARTYKIT_HOST;
+    return UNCONFIGURED_HOST;
   }
-  return DEFAULT_PARTYKIT_HOST;
+  return DEFAULT_PARTY_HOST;
 }
 
 /**
