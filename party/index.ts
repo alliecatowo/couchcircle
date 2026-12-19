@@ -69,11 +69,20 @@ export class Main extends Server<Env> {
   }
 }
 
+function notFound(): Response {
+  return new Response('Not found', { status: 404 });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return (
-      (await routePartykitRequest(request, env)) ??
-      new Response('Not found', { status: 404 })
-    );
+    // The lobby is one HTTP-only instance, "index". Any other name would get its
+    // own storage and a fresh per-IP rate limiter, so never create one.
+    const routed = await routePartykitRequest(request, env, {
+      onBeforeRequest: (_req, { className, name }) =>
+        className === 'Lobby' && name !== 'index' ? notFound() : undefined,
+      onBeforeConnect: (_req, { className }) =>
+        className === 'Lobby' ? notFound() : undefined,
+    });
+    return routed ?? notFound();
   },
 } satisfies ExportedHandler<Env>;
