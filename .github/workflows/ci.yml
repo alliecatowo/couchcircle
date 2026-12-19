@@ -28,7 +28,7 @@ jobs:
         run: npm ci
 
       - name: Type check
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Unit tests
         run: npm test
@@ -42,18 +42,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 
-      - name: Boot PartyKit dev server
+      - name: Boot realtime server (wrangler dev, local mode)
         run: |
-          npx partykit dev --port 1999 &
-          echo "PARTYKIT_PID=$!" >> "$GITHUB_ENV"
-          # Poll until ready (max 30s)
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:1999/ > /dev/null 2>&1; then
-              echo "PartyKit ready after ${i}s"
-              break
+          npx wrangler dev --port 1999 --ip 127.0.0.1 > /tmp/wrangler-dev.log 2>&1 &
+          echo "REALTIME_PID=$!" >> "$GITHUB_ENV"
+          # Poll until ready (max 60s). Any HTTP answer, 404 included, counts.
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://127.0.0.1:1999/; then
+              echo "Realtime server ready after ${i}s"
+              exit 0
             fi
             sleep 1
           done
+          cat /tmp/wrangler-dev.log
+          exit 1
 
       - name: Load test
         run: |
@@ -66,9 +68,9 @@ jobs:
       - name: Smoke test
         run: node scripts/smoke.mjs
 
-      - name: Kill PartyKit
+      - name: Stop realtime server
         if: always()
         run: |
-          if [ -n "$PARTYKIT_PID" ]; then
-            kill "$PARTYKIT_PID" 2>/dev/null || true
+          if [ -n "$REALTIME_PID" ]; then
+            kill "$REALTIME_PID" 2>/dev/null || true
           fi

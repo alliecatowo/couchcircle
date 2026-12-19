@@ -38,8 +38,8 @@ export const DISCONNECT_GRACE_MS = 60_000;
 export const SPARK_DEFAULT_SECONDS = 5;
 /** A vote, not a meeting — how long a snack-run vote stays open. */
 export const SNACK_VOTE_WINDOW_MS = 30_000;
-/** Fallback PartyKit host when NEXT_PUBLIC_PARTYKIT_HOST is unset. */
-export const DEFAULT_PARTYKIT_HOST = '127.0.0.1:1999';
+/** Local realtime host, used when NEXT_PUBLIC_REALTIME_HOST is unset. */
+export const DEFAULT_PARTY_HOST = '127.0.0.1:1999';
 
 /** Demo/sample media used by the demo room and queue empty-state quick-adds. */
 export const SAMPLE_VIDEOS = {

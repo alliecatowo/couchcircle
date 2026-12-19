@@ -35,14 +35,14 @@ export default function DemoPage() {
         <Section title="step 1 — spin up the servers">
           <StepBlock>
             <p className="text-cream-300 text-sm mb-3">
-              you need the Next.js frontend and the PartyKit server running at
+              you need the Next.js frontend and the realtime server running at
               the same time. the easiest way:
             </p>
             <CodeBlock>{`npm run dev:all`}</CodeBlock>
             <p className="text-cream-300 text-sm mt-3">
               this runs <code className="code-inline">npm run dev</code> (Next,
               port 3000) and{' '}
-              <code className="code-inline">npm run dev:party</code> (PartyKit,
+              <code className="code-inline">npm run dev:party</code> (wrangler,
               port 1999) concurrently. keep the terminal open.
             </p>
           </StepBlock>
@@ -145,7 +145,7 @@ export default function DemoPage() {
               <strong className="text-cream-100">
                 &quot;the room service is asleep&quot;
               </strong>{' '}
-              — the PartyKit server isn&apos;t running on port 1999. make sure{' '}
+              — the realtime server isn&apos;t running on port 1999. make sure{' '}
               <code className="code-inline">dev:all</code> is running.
             </li>
             <li>
