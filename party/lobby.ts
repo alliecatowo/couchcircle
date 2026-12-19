@@ -293,7 +293,9 @@ export class Lobby extends Server<Env> {
     const all = await this.ctx.storage.list<Partial<CodeRecord & OEmbedRecord>>();
     const dead: string[] = [];
     for (const [code, rec] of all) {
-      if (now - (rec.createdAt ?? rec.fetchedAt ?? 0) > PURGE_AFTER_MS) dead.push(code);
+      // Leave anything without a timestamp alone: it isn't one of our records.
+      const at = rec.createdAt ?? rec.fetchedAt;
+      if (at !== undefined && now - at > PURGE_AFTER_MS) dead.push(code);
     }
     // Durable Object storage deletes at most 128 keys per call.
     for (let i = 0; i < dead.length; i += 128) {

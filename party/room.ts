@@ -139,6 +139,12 @@ export class RoomEngine {
         // Everyone restored from disk is, by definition, currently disconnected.
         for (const p of Object.values(this.state.participants)) {
           p.connected = false;
+          // Grace timers die with an evicted Durable Object, so re-arm them:
+          // whoever doesn't rejoin is removed, and an empty couch dissolves.
+          this.disconnectTimers.set(
+            p.id,
+            setTimeout(() => this.removeParticipant(p.id), DISCONNECT_GRACE_MS),
+          );
         }
         // Old snapshots predate projectorCount; default it. No projector window
         // survives a restart, so any restored count is also stale → 0.
