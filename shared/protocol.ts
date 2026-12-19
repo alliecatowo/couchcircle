@@ -1,7 +1,7 @@
 /**
  * CouchCircle — shared realtime protocol (§4 of ARCHITECTURE.md).
  *
- * These shapes are the binding contract between the PartyKit server and every
+ * These shapes are the binding contract between the realtime server and every
  * client. Everything durable lives in {@link RoomState} and is broadcast as a
  * full `room:state` snapshot on every mutation. Ephemeral things (pong,
  * reactions, webrtc relay) are sent as direct messages.

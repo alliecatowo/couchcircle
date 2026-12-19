@@ -118,7 +118,7 @@ export default function AboutPage() {
         {/* Ephemeral */}
         <Section title="everything dissolves into the haze 💨">
           <p className="text-cream-300 text-sm leading-relaxed">
-            couches are ephemeral, entirely in-memory on the PartyKit server.
+            couches are ephemeral, entirely in-memory on the realtime server.
             no accounts, no database, no history after the crew drifts off.
             once the last person leaves, the couch dissolves into the haze.
             share the couch code while the sesh is live — you can&apos;t

@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "couchcircle",
+  "main": "party/index.ts",
+  "compatibility_date": "2026-07-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  // Binding names are part of the public URL: Main -> /parties/main/:id,
+  // Lobby -> /parties/lobby/:id.
+  "durable_objects": {
+    "bindings": [
+      { "name": "Main", "class_name": "Main" },
+      { "name": "Lobby", "class_name": "Lobby" }
+    ]
+  },
+  // SQLite-backed Durable Objects (the kind the Workers Free plan allows).
+  // Add a new tag whenever a server class is added, renamed or removed.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Main", "Lobby"] }]
+  // ALLOWED_ORIGINS is passed by `npm run deploy:realtime`, not set here, so
+  // that `wrangler dev` stays permissive for local testing.
+}

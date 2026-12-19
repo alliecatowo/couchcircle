@@ -1,6 +1,8 @@
 node_modules/
 .next/
 .partykit/
+.wrangler/
+.dev.vars*
 out/
 *.tsbuildinfo
 .env*

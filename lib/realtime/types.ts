@@ -38,7 +38,7 @@ export type JoinPhase =
   | 'not-found' | 'wrong-password' | 'room-full' | 'error';
 
 /**
- * A typed wrapper around the PartyKit socket: typed send, per-type subscription,
+ * A typed wrapper around the PartySocket: typed send, per-type subscription,
  * and a server-clock estimate derived from the ping/pong loop.
  */
 export interface RoomConnection {

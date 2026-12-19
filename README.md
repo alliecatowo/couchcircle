@@ -4,7 +4,9 @@
 
 > **watch together, actually together.**
 >
-> 🛋️ **live at [couchcircle.vercel.app](https://couchcircle.vercel.app)** — roll up a couch, send the code to your crew.
+> 🛋️ **[couchcircle.vercel.app](https://couchcircle.vercel.app)** — roll up a couch, send the code to your crew.
+>
+> rooms need a realtime server. the hosted PartyKit platform shut down on 23 Oct 2026, so the live site cannot create or join rooms until the Cloudflare Worker is deployed (see [deployment](#deployment)).
 
 CouchCircle is a cozy real-time browser watch-party app built for the group chat that actually shows up. one room, one shared queue, the remote gets passed around — YouTube, direct media links, or P2P screen share, all kept in sync by an authoritative server clock so nobody's a scene ahead. throw in a social layer for the rituals that go along with watching things, a spark countdown that fires at the exact same moment for everyone, and a blunt rotation tracker because passing things around a couch — even a digital one — is a whole vibe. no accounts, no payments, no algorithms. just your friends, melted into a couch.
 
@@ -64,7 +66,7 @@ cp .env.example .env.local
 npm run dev:all
 ```
 
-that starts the Next.js app on **:3000** and the PartyKit room server on **:1999** concurrently.
+that starts the Next.js app on **:3000** and the realtime server (`wrangler dev`, local mode, no Cloudflare account needed) on **:1999** concurrently.
 
 if you prefer two terminals:
 
@@ -79,7 +81,7 @@ npm run dev:party
 `.env.local` just needs one line (already in `.env.example`):
 
 ```
-NEXT_PUBLIC_PARTYKIT_HOST=127.0.0.1:1999
+NEXT_PUBLIC_REALTIME_HOST=127.0.0.1:1999
 ```
 
 ---
@@ -121,12 +123,12 @@ or hit `/demo` for a pre-seeded room with all three already in the queue.
 ### the big picture
 
 ```
-browser                                    PartyKit (workerd)
+browser                                    Cloudflare Worker
 ┌─────────────────────────────┐            ┌──────────────────────┐
-│  Next.js 15 App Router      │ WebSocket  │  party/index.ts      │
-│  React 19 + Tailwind v4     │◄──────────►│  (room logic)        │
+│  Next.js 15 App Router      │ WebSocket  │  Main (room DO)      │
+│  React 19 + Tailwind v4     │◄──────────►│  party/index.ts      │
 │                             │            │                      │
-│  lib/realtime/              │  HTTP      │  party/lobby.ts      │
+│  lib/realtime/              │  HTTP      │  Lobby DO            │
 │    connection.ts            │◄──────────►│  (code → roomId map) │
 │    room-context.tsx         │            └──────────────────────┘
 │                             │
@@ -141,7 +143,7 @@ browser                                    PartyKit (workerd)
 
 ### authoritative sync model
 
-the PartyKit room server owns all `MediaState`. every play/pause/seek bumps a `seq` counter; the server timestamps every command in its own clock. clients compute the authoritative position as:
+the room server owns all `MediaState`. every play/pause/seek bumps a `seq` counter; the server timestamps every command in its own clock. clients compute the authoritative position as:
 
 ```
 position + max(0, now - updatedAtServerMs) / 1000 * playbackRate
@@ -176,9 +178,10 @@ shared/
   join-codes.ts        — WORD-NNN generator + normalizer
 
 party/
-  index.ts             — PartyKit default export, connection routing
+  index.ts             — Worker entry, routing, `Main` room Durable Object
+  host.ts              — the runtime surface the room engine depends on
   room.ts              — all room logic: join, media, sesh, remote, rotation
-  lobby.ts             — code→roomId HTTP-only party (single instance)
+  lobby.ts             — `Lobby` Durable Object: code→roomId, HTTP only
   rate-limit.ts        — sliding window rate limiter (per connection, per category)
 
 lib/
@@ -232,24 +235,42 @@ app/
 
 ## deployment
 
-### frontend (Next.js)
+two separate deployments: the Next.js app and the realtime Worker.
 
-deploy to **Vercel** or **Cloudflare Pages** like any Next.js app. set the environment variable:
+### 1. realtime server (Cloudflare Workers + Durable Objects)
 
-```
-NEXT_PUBLIC_PARTYKIT_HOST=your-party-name.your-username.partykit.dev
-```
+you need a Cloudflare account. the Durable Objects here are SQLite-backed, which the Workers Free plan supports (check Cloudflare's current limits).
 
-### realtime server (PartyKit)
+**from CI** (every push to `main`):
+
+| where (GitHub → Settings → Secrets and variables → Actions) | name | value |
+|---|---|---|
+| secret | `CLOUDFLARE_API_TOKEN` | API token created from the "Edit Cloudflare Workers" template |
+| secret | `CLOUDFLARE_ACCOUNT_ID` | your account ID |
+| variable | `REALTIME_HOST` | `couchcircle.<your-subdomain>.workers.dev` (optional; the post-deploy smoke test defaults to `couchcircle.alliecatowo.workers.dev`) |
+
+without the two secrets the deploy job skips and stays green.
+
+**or by hand:**
 
 ```bash
-npm run deploy:party
-# which runs: partykit deploy
+npx wrangler login
+ALLOWED_ORIGINS=https://couchcircle.vercel.app,https://virtu-sesh.vercel.app npm run deploy:realtime
 ```
 
-PartyKit handles the WebSocket scaling. you don't manage infra.
+`ALLOWED_ORIGINS` (comma-separated) is the lobby's CORS allowlist. `deploy:realtime` refuses to run without it; CI defaults to the two origins above and a GitHub repository variable of the same name overrides them. a bare `wrangler deploy` leaves it unset, which allows any origin.
 
-> **important:** do NOT host the WebSocket room server inside serverless functions (Vercel Edge Functions, Lambda, etc.). WebSocket connections require a persistent process — that's exactly what PartyKit provides. the Next.js app and the PartyKit server are separate deployments.
+### 2. frontend (Next.js)
+
+deploy to **Vercel** (or any Next.js host). if your Worker lives elsewhere, set this environment variable, then **redeploy** (`NEXT_PUBLIC_*` values are baked in at build time):
+
+```
+NEXT_PUBLIC_REALTIME_HOST=couchcircle.<your-subdomain>.workers.dev
+```
+
+host name only: no `https://`, no path. it is only needed if your Worker is not `couchcircle.alliecatowo.workers.dev`, the built-in default.
+
+> **important:** do NOT host the room server inside serverless functions. it needs one stateful process per room, which is what a Durable Object provides.
 
 ---
 
@@ -284,7 +305,7 @@ modern browsers block `video.play()` until the user has gestured on the page. jo
 
 ### rooms are ephemeral
 
-room state lives in PartyKit's in-memory store with a throttled `room.storage` snapshot for restart resilience (rooms survive short restarts if < 6h old). there is **no database**. if the PartyKit process cold-boots and the snapshot is gone, the room is gone. for the hobbyist use case this is fine; for anything more serious, treat a restart as a hard reset.
+room state lives in the room's Durable Object memory with a throttled storage snapshot for restart resilience (rooms survive short restarts if < 6h old). there is **no database**. if the Durable Object restarts and the snapshot is gone, the room is gone. for the hobbyist use case this is fine; for anything more serious, treat a restart as a hard reset.
 
 ### join codes are short
 
@@ -350,7 +371,7 @@ it does not provide substance advice, dosing information, procurement guidance, 
 
 - **Next.js 15** (App Router) + **React 19** + **TypeScript strict**
 - **Tailwind CSS v4** — CSS-first `@theme` config in `app/globals.css`; no `tailwind.config.*`
-- **PartyKit** for the realtime room server (`party/`)
+- **[PartyServer](https://github.com/cloudflare/partykit/tree/main/packages/partyserver)** on Cloudflare Workers + Durable Objects for the realtime server (`party/`, `wrangler.jsonc`)
 - **partysocket** for the client WebSocket connection
 - **framer-motion** for animations
 - **hls.js** (dynamically imported) for HLS stream playback

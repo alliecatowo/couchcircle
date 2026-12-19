@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RoomEngine } from '../party/room';
+import { DISCONNECT_GRACE_MS } from '../shared/constants';
 import { serializeMessage } from '../shared/protocol';
 import type { ClientMessage, ServerMessage, RoomState, IdentitySnapshot } from '../shared/protocol';
 
@@ -114,5 +115,32 @@ describe('RoomEngine (authoritative room logic)', () => {
     const { guest } = setup();
     for (let i = 0; i < 6; i++) send(guest, { type: 'remote:request' });
     expect(errors(guest)).toContain('rate-limited');
+  });
+
+  it('removes restored participants who never rejoin after a cold start', async () => {
+    const { host } = setup();
+    const snapshot = { state: structuredClone(lastState(host)), savedAt: Date.now() };
+    const r = makeRoom();
+    conns = r.conns;
+    engine = new RoomEngine({
+      ...r.room,
+      storage: { ...r.room.storage, get: async () => snapshot },
+    } as never);
+    await engine.onStart();
+
+    const back = open('c-back');
+    send(back, { type: 'room:join', participant: ident('guest') });
+    vi.advanceTimersByTime(DISCONNECT_GRACE_MS);
+
+    expect(Object.keys(lastState(back).participants)).toEqual(['guest']);
+  });
+
+  it('forgets the room and its password when it expires', () => {
+    setup();
+    engine.expire();
+
+    const late = open('c-late');
+    send(late, { type: 'room:join', participant: ident('late') });
+    expect(errors(late)).toContain('room-not-found');
   });
 });
