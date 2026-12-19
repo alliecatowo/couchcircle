@@ -255,10 +255,10 @@ without the two secrets the deploy job skips and stays green.
 
 ```bash
 npx wrangler login
-npm run deploy:realtime
+ALLOWED_ORIGINS=https://couchcircle.vercel.app,https://virtu-sesh.vercel.app npm run deploy:realtime
 ```
 
-`deploy:realtime` sets `ALLOWED_ORIGINS`, the lobby's CORS allowlist. if your frontend lives elsewhere, set `ALLOWED_ORIGINS` (comma-separated) in your shell, or as a GitHub repository variable for CI. a bare `wrangler deploy` leaves it unset, which allows any origin.
+`ALLOWED_ORIGINS` (comma-separated) is the lobby's CORS allowlist. `deploy:realtime` refuses to run without it; CI defaults to the two origins above and a GitHub repository variable of the same name overrides them. a bare `wrangler deploy` leaves it unset, which allows any origin.
 
 ### 2. frontend (Next.js)
 

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit && tsc -p party",
     "test": "vitest run",
     "start": "next start",
-    "deploy:realtime": "wrangler deploy --var \"ALLOWED_ORIGINS:${ALLOWED_ORIGINS:-https://couchcircle.vercel.app,https://virtu-sesh.vercel.app}\""
+    "deploy:realtime": "wrangler deploy --var \"ALLOWED_ORIGINS:${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS to the comma-separated frontend origins}\""
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.4",
