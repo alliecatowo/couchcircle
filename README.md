@@ -268,7 +268,7 @@ deploy to **Vercel** (or any Next.js host) and set this environment variable, th
 NEXT_PUBLIC_REALTIME_HOST=couchcircle.<your-subdomain>.workers.dev
 ```
 
-host name only: no `https://`, no path.
+host name only: no `https://`, no path. a Vercel **production** build fails without it, so production keeps serving the previous deployment until it is set.
 
 > **important:** do NOT host the room server inside serverless functions. it needs one stateful process per room, which is what a Durable Object provides.
 

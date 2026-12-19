@@ -1,3 +1,11 @@
+// A production build without a realtime host would ship a site that can't create
+// or join rooms. Fail it, so Vercel keeps serving the previous deployment.
+if (process.env.VERCEL_ENV === 'production' && !process.env.NEXT_PUBLIC_REALTIME_HOST) {
+  throw new Error(
+    'NEXT_PUBLIC_REALTIME_HOST is not set for this production build. See the deployment section of README.md.',
+  );
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   /**

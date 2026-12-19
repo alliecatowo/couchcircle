@@ -289,10 +289,11 @@ export class Lobby extends Server<Env> {
 
   /** Drop any stored mappings older than 24h. */
   private async purgeStale(now: number): Promise<void> {
-    const all = await this.ctx.storage.list<CodeRecord>();
+    // Holds both join codes (`createdAt`) and `yt:` cache entries (`fetchedAt`).
+    const all = await this.ctx.storage.list<Partial<CodeRecord & OEmbedRecord>>();
     const dead: string[] = [];
     for (const [code, rec] of all) {
-      if (now - rec.createdAt > PURGE_AFTER_MS) dead.push(code);
+      if (now - (rec.createdAt ?? rec.fetchedAt ?? 0) > PURGE_AFTER_MS) dead.push(code);
     }
     // Durable Object storage deletes at most 128 keys per call.
     for (let i = 0; i < dead.length; i += 128) {
