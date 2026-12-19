@@ -247,7 +247,7 @@ you need a Cloudflare account. the Durable Objects here are SQLite-backed, which
 |---|---|---|
 | secret | `CLOUDFLARE_API_TOKEN` | API token created from the "Edit Cloudflare Workers" template |
 | secret | `CLOUDFLARE_ACCOUNT_ID` | your account ID |
-| variable | `REALTIME_HOST` | `couchcircle.<your-subdomain>.workers.dev` (optional, enables the post-deploy smoke test) |
+| variable | `REALTIME_HOST` | `couchcircle.<your-subdomain>.workers.dev` (optional; the post-deploy smoke test defaults to `couchcircle.alliecatowo.workers.dev`) |
 
 without the two secrets the deploy job skips and stays green.
 
@@ -262,13 +262,13 @@ npm run deploy:realtime
 
 ### 2. frontend (Next.js)
 
-deploy to **Vercel** (or any Next.js host) and set this environment variable, then **redeploy** (`NEXT_PUBLIC_*` values are baked in at build time):
+deploy to **Vercel** (or any Next.js host). if your Worker lives elsewhere, set this environment variable, then **redeploy** (`NEXT_PUBLIC_*` values are baked in at build time):
 
 ```
 NEXT_PUBLIC_REALTIME_HOST=couchcircle.<your-subdomain>.workers.dev
 ```
 
-host name only: no `https://`, no path. a Vercel **production** build fails without it, so production keeps serving the previous deployment until it is set.
+host name only: no `https://`, no path. it is only needed if your Worker is not `couchcircle.alliecatowo.workers.dev`, the built-in default.
 
 > **important:** do NOT host the room server inside serverless functions. it needs one stateful process per room, which is what a Durable Object provides.
 

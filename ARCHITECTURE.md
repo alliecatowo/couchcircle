@@ -501,7 +501,7 @@ export interface RoomContextValue {
 ### `lib/realtime/connection.ts` (realtime-client task)
 
 - `export function partyHost(): string` → `NEXT_PUBLIC_REALTIME_HOST`, else
-  `DEFAULT_PARTY_HOST` on localhost, else an unresolvable placeholder.
+  `DEFAULT_PARTY_HOST` on localhost, else `couchcircle.alliecatowo.workers.dev`.
 - `export function lobbyUrl(): string` → `http(s)://{host}/parties/lobby/index`
   (https unless host is localhost/127.0.0.1).
 - `export async function createRoom(): Promise<{ roomId: string; joinCode: string }>` (POST).

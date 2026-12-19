@@ -79,8 +79,8 @@ jobs:
     # The Cloudflare token is set per step so that `npm ci` install scripts
     # never see it.
     env:
-      # Repository *variable* (not a secret): couchcircle.<subdomain>.workers.dev
-      REALTIME_HOST: ${{ vars.REALTIME_HOST }}
+      # Set the repository *variable* only if the Worker lives elsewhere.
+      REALTIME_HOST: ${{ vars.REALTIME_HOST || 'couchcircle.alliecatowo.workers.dev' }}
 
     steps:
       - name: Check Cloudflare credentials
@@ -121,17 +121,13 @@ jobs:
       - name: Smoke test
         if: steps.creds.outputs.ready == 'true'
         run: |
-          if [ -z "$REALTIME_HOST" ]; then
-            echo "::warning::REALTIME_HOST variable not set; skipping the lobby smoke test."
-          else
-            echo "--- smoke: lobby create ---"
-            # A first-ever workers.dev hostname can take a minute to resolve.
-            curl -sS --fail --retry 6 --retry-delay 10 --retry-all-errors \
-              -X POST "https://$REALTIME_HOST/parties/lobby/index" \
-              -H "Content-Type: application/json" \
-              -d '{"action":"create"}'
-            echo
-          fi
+          echo "--- smoke: lobby create ---"
+          # A first-ever workers.dev hostname can take a minute to resolve.
+          curl -sS --fail --retry 6 --retry-delay 10 --retry-all-errors \
+            -X POST "https://$REALTIME_HOST/parties/lobby/index" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"create"}'
+          echo
 
       - name: Smoke test (Vercel homepage)
         run: curl -sS --fail -o /dev/null https://couchcircle.vercel.app

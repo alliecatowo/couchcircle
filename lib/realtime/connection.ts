@@ -16,17 +16,13 @@ import type { RoomConnection } from '@/lib/realtime/types';
 // Host / URL helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Placeholder for a deployed frontend that has no realtime host configured.
- * `.invalid` never resolves (RFC 2606), so the UI shows its ordinary "server
- * unreachable" state instead of crashing.
- */
-const UNCONFIGURED_HOST = 'realtime-host-not-configured.invalid';
+/** The deployed Worker, used automatically on non-localhost origins. */
+const PRODUCTION_REALTIME_HOST = 'couchcircle.alliecatowo.workers.dev';
 
 /**
  * Returns the realtime server host: `NEXT_PUBLIC_REALTIME_HOST` wins; otherwise
- * localhost dev uses the local `wrangler dev` server. A deployed origin has no
- * default, because the workers.dev hostname depends on the Cloudflare account.
+ * localhost dev uses the local `wrangler dev` server and any deployed origin
+ * uses the production Worker.
  */
 export function partyHost(): string {
   if (process.env.NEXT_PUBLIC_REALTIME_HOST) {
@@ -36,7 +32,7 @@ export function partyHost(): string {
     typeof window !== 'undefined' &&
     !['localhost', '127.0.0.1'].includes(window.location.hostname)
   ) {
-    return UNCONFIGURED_HOST;
+    return PRODUCTION_REALTIME_HOST;
   }
   return DEFAULT_PARTY_HOST;
 }

@@ -41,8 +41,8 @@ PRs cannot merge until the `ci` status check is green.
 pushing to `main` triggers **deploy.yml** (after CI):
 
 1. **realtime Worker** — `npm run deploy:realtime` (`wrangler deploy`) with the
-   `ALLOWED_ORIGINS` allowlist, then a lobby smoke test if the `REALTIME_HOST`
-   variable is set.
+   `ALLOWED_ORIGINS` allowlist, then a lobby smoke test against `REALTIME_HOST` (the
+   repository variable, or the default host).
 2. **smoke test** — curls the Vercel homepage.
 
 the whole deploy job skips cleanly when the Cloudflare secrets are missing
