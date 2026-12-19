@@ -134,4 +134,13 @@ describe('RoomEngine (authoritative room logic)', () => {
 
     expect(Object.keys(lastState(back).participants)).toEqual(['guest']);
   });
+
+  it('forgets the room and its password when it expires', () => {
+    setup();
+    engine.expire();
+
+    const late = open('c-late');
+    send(late, { type: 'room:join', participant: ident('late') });
+    expect(errors(late)).toContain('room-not-found');
+  });
 });

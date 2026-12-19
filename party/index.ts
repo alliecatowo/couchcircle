@@ -61,7 +61,7 @@ export class Main extends Server<Env> {
    */
   async onAlarm(): Promise<void> {
     if (this.getConnections()[Symbol.iterator]().next().done) {
-      await this.ctx.storage.deleteAll();
+      this.engine.expire();
     } else {
       await this.ctx.storage.setAlarm(Date.now() + SNAPSHOT_MAX_AGE_MS);
     }

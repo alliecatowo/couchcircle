@@ -163,6 +163,11 @@ export class RoomEngine {
     }
   }
 
+  /** Nobody is connected and the snapshot has expired: forget the room. */
+  expire(): void {
+    this.resetRoom();
+  }
+
   /** A websocket opened; we wait for an explicit `room:join` before doing anything. */
   onConnect(_conn: RoomConnectionHandle): void {
     // No-op: identity is established by the room:join message.
