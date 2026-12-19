@@ -156,6 +156,9 @@ export class RoomEngine {
         this.state.sesh.circleKind ??= 'toke';
         this.state.sesh.toast = undefined;
         this.state.sesh.game = undefined;
+        // Refresh `savedAt` and the cleanup alarm, so a second eviction before
+        // anyone rejoins starts from a current snapshot.
+        this.schedulePersist();
       }
     } catch {
       // Corrupt snapshot — start fresh.

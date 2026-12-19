@@ -81,6 +81,8 @@ jobs:
     env:
       # Set the repository *variable* only if the Worker lives elsewhere.
       REALTIME_HOST: ${{ vars.REALTIME_HOST || 'couchcircle.alliecatowo.workers.dev' }}
+      # Optional repository *variable*: comma-separated lobby CORS allowlist.
+      ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
 
     steps:
       - name: Check Cloudflare credentials

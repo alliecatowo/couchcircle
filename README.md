@@ -258,7 +258,7 @@ npx wrangler login
 npm run deploy:realtime
 ```
 
-`deploy:realtime` sets `ALLOWED_ORIGINS`, the lobby's CORS allowlist. edit it in `package.json` if your frontend lives elsewhere. a bare `wrangler deploy` leaves it unset, which allows any origin.
+`deploy:realtime` sets `ALLOWED_ORIGINS`, the lobby's CORS allowlist. if your frontend lives elsewhere, set `ALLOWED_ORIGINS` (comma-separated) in your shell, or as a GitHub repository variable for CI. a bare `wrangler deploy` leaves it unset, which allows any origin.
 
 ### 2. frontend (Next.js)
 
